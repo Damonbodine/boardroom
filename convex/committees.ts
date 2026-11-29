@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, requireRole, createAuditLog } from "./helpers";
+import { getCurrentUser, requireRole, createAuditLog, getActiveUser } from "./helpers";
 
 export const list = query({
   args: { status: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     let committees;
     if (args.status !== undefined) {
@@ -35,6 +36,7 @@ export const get = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveUser(ctx))) return null;
 
     const committee = await ctx.db.get(args.committeeId);
     if (!committee) throw new Error("NOT_FOUND");

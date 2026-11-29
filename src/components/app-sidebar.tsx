@@ -36,6 +36,7 @@ const adminNav = [
   { label: "Documents", href: "/documents", icon: FileText },
   { label: "Committees", href: "/committees", icon: Users },
   { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Users", href: "/settings/users", icon: Users },
   { label: "Settings", href: "/settings/profile", icon: Settings },
 ];
 

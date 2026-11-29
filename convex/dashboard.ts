@@ -1,11 +1,12 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { getCurrentUser } from "./helpers";
+import { getCurrentUser, requireRole } from "./helpers";
 
 export const getAdminStats = query({
   args: {},
   handler: async (ctx) => {
     const currentUser = await getCurrentUser(ctx);
+    requireRole(currentUser.role, ["Admin", "Staff"]);
 
     const meetings = await ctx.db.query("meetings").collect();
     const now = Date.now();
@@ -104,6 +105,7 @@ export const getRecentActivity = query({
   args: { limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    requireRole(currentUser.role, ["Admin", "Staff"]);
 
     const limit = args.limit ?? 20;
     const logs = await ctx.db

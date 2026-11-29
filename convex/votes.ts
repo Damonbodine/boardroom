@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, requireRole, createAuditLog } from "./helpers";
+import { getCurrentUser, requireRole, createAuditLog, getActiveUser } from "./helpers";
 
 export const listByMotion = query({
   args: { motionId: v.id("motions") },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     const votes = await ctx.db
       .query("votes")
@@ -32,12 +33,17 @@ export const listByMotion = query({
 export const cast = mutation({
   args: {
     motionId: v.id("motions"),
-    userId: v.id("users"),
+    // Kept for older clients; the vote is always recorded for the signed-in member.
+    userId: v.optional(v.id("users")),
     value: v.union(v.literal("For"), v.literal("Against"), v.literal("Abstain")),
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     requireRole(currentUser.role, ["BoardMember"]);
+    if (args.userId !== undefined && args.userId !== currentUser._id) {
+      throw new Error("CAN_ONLY_VOTE_AS_YOURSELF");
+    }
+    const voterId = currentUser._id;
 
     const motion = await ctx.db.get(args.motionId);
     if (!motion) throw new Error("MOTION_NOT_FOUND");
@@ -50,7 +56,7 @@ export const cast = mutation({
     const existingVote = await ctx.db
       .query("votes")
       .withIndex("by_motionId_memberId", (q) =>
-        q.eq("motionId", args.motionId).eq("memberId", args.userId)
+        q.eq("motionId", args.motionId).eq("memberId", voterId)
       )
       .unique();
 
@@ -61,7 +67,7 @@ export const cast = mutation({
     const now = Date.now();
     const voteId = await ctx.db.insert("votes", {
       motionId: args.motionId,
-      memberId: args.userId,
+      memberId: voterId,
       vote: args.value,
       castAt: now,
       createdAt: now,
@@ -95,6 +101,7 @@ export const getMyVote = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveUser(ctx))) return null;
 
     const user = await ctx.db
       .query("users")

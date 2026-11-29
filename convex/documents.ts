@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, requireRole, createAuditLog } from "./helpers";
+import { getCurrentUser, requireRole, createAuditLog, getActiveUser } from "./helpers";
 
 export const list = query({
   args: {
@@ -9,13 +9,8 @@ export const list = query({
     search: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
-
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
-      .unique();
+    const user = await getActiveUser(ctx);
+    if (!user) return [];
 
     let docs;
     if (args.meetingId) {
@@ -33,7 +28,7 @@ export const list = query({
     }
 
     // Filter confidential documents for non-admin/staff
-    if (user && user.role === "BoardMember") {
+    if (user.role !== "Admin" && user.role !== "Staff") {
       docs = docs.filter((d) => !d.isConfidential);
     }
 
@@ -61,6 +56,7 @@ export const get = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveUser(ctx))) return null;
 
     const doc = await ctx.db.get(args.documentId);
     if (!doc) throw new Error("NOT_FOUND");
