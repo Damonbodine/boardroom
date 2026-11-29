@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { getCurrentUser } from "./helpers";
+import { getCurrentUser, getActiveUser } from "./helpers";
 
 export const listMine = query({
   args: {
@@ -10,6 +10,7 @@ export const listMine = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     const user = await ctx.db
       .query("users")
@@ -31,6 +32,7 @@ export const getUnreadCount = query({
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return { count: 0 };
+    if (!(await getActiveUser(ctx))) return { count: 0 };
 
     const user = await ctx.db
       .query("users")

@@ -1,11 +1,23 @@
 "use node";
 
 import { v } from "convex/values";
-import { action } from "./_generated/server";
+import { action, ActionCtx } from "./_generated/server";
 import { api } from "./_generated/api";
+import { Doc } from "./_generated/dataModel";
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+const DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+
+type Role = Doc<"users">["role"];
+
+// Every AI action starts here: an active user with one of the given roles,
+// checked before any data is read or the model is called. The queries used
+// below apply their own checks too (for example, confidential documents).
+async function requireCaller(ctx: ActionCtx, roles: Role[]): Promise<Doc<"users">> {
+  const me: Doc<"users"> | null = await ctx.runQuery(api.users.getCurrent, {});
+  if (!me || !me.isActive || !roles.includes(me.role)) throw new Error("UNAUTHORIZED");
+  return me;
+}
 
 async function callOpenRouter(prompt: string): Promise<string> {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -18,7 +30,7 @@ async function callOpenRouter(prompt: string): Promise<string> {
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: MODEL,
+      model: process.env.OPENROUTER_MODEL ?? DEFAULT_MODEL,
       messages: [{ role: "user", content: prompt }],
       max_tokens: 4096,
     }),
@@ -37,6 +49,7 @@ export const generateMinutes = action({
   args: { meetingId: v.id("meetings") },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
+    await requireCaller(ctx, ["Admin", "Staff"]);
     const meeting: any = await ctx.runQuery(api.meetings.get, {
       meetingId: args.meetingId,
     });
@@ -106,6 +119,7 @@ export const generateBriefing = action({
   args: { meetingId: v.id("meetings") },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
+    await requireCaller(ctx, ["Admin", "Staff", "BoardMember"]);
     const meeting: any = await ctx.runQuery(api.meetings.get, {
       meetingId: args.meetingId,
     });
@@ -158,6 +172,7 @@ export const draftFollowUp = action({
   args: { actionItemId: v.id("actionItems") },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
+    await requireCaller(ctx, ["Admin", "Staff"]);
     const allItems: any[] = await ctx.runQuery(api.actionItems.list, {});
     const actionItem = (allItems ?? []).find(
       (i: any) => i._id === args.actionItemId
@@ -193,6 +208,7 @@ export const analyzeMotionImpact = action({
   args: { motionId: v.id("motions") },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> => {
+    await requireCaller(ctx, ["Admin", "Staff", "BoardMember"]);
     const motionData: any = await ctx.runQuery(api.motions.get, {
       motionId: args.motionId,
     });

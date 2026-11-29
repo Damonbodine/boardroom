@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, requireRole, createAuditLog } from "./helpers";
+import { getCurrentUser, requireRole, createAuditLog, getActiveUser } from "./helpers";
 
 export const listByMeeting = query({
   args: { meetingId: v.id("meetings") },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     const motions = await ctx.db
       .query("motions")
@@ -36,6 +37,7 @@ export const get = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveUser(ctx))) return null;
 
     const motion = await ctx.db.get(args.motionId);
     if (!motion) throw new Error("MOTION_NOT_FOUND");
@@ -64,6 +66,10 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     requireRole(currentUser.role, ["BoardMember", "Admin"]);
+    // Board members move motions as themselves; an Admin may record one for a member.
+    if (currentUser.role !== "Admin" && args.movedById !== currentUser._id) {
+      throw new Error("CAN_ONLY_MOVE_AS_YOURSELF");
+    }
 
     const meeting = await ctx.db.get(args.meetingId);
     if (!meeting) throw new Error("MEETING_NOT_FOUND");
@@ -97,6 +103,9 @@ export const second = mutation({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     requireRole(currentUser.role, ["BoardMember", "Admin"]);
+    if (currentUser.role !== "Admin" && args.secondedById !== currentUser._id) {
+      throw new Error("CAN_ONLY_SECOND_AS_YOURSELF");
+    }
 
     const motion = await ctx.db.get(args.motionId);
     if (!motion) throw new Error("MOTION_NOT_FOUND");
@@ -173,6 +182,7 @@ export const listPending = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     if (args.status) {
       return await ctx.db

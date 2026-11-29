@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, requireRole, createAuditLog } from "./helpers";
+import { getCurrentUser, requireRole, createAuditLog, getActiveUser } from "./helpers";
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   Scheduled: ["InProgress", "Cancelled"],
@@ -19,6 +19,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
+    if (!(await getActiveUser(ctx))) return [];
 
     let meetings;
     if (args.status) {
@@ -46,6 +47,7 @@ export const get = query({
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
+    if (!(await getActiveUser(ctx))) return null;
 
     const meeting = await ctx.db.get(args.meetingId);
     if (!meeting) throw new Error("MEETING_NOT_FOUND");

@@ -167,6 +167,9 @@ export function DemoMode() {
     return null;
   }
 
+  // Hoisted function declarations below don't see the narrowing above.
+  const step = currentStep;
+  const activeScenario = scenario;
   const onExpectedRoute = routeMatches(pathname, currentStep.routePrefix);
   const isLastStep = stepIndex === scenario.steps.length - 1;
 
@@ -185,8 +188,8 @@ export function DemoMode() {
 
   function nextStep() {
     if (!onExpectedRoute) {
-      const actionElement = currentStep.actionTarget
-        ? document.querySelector<HTMLElement>(currentStep.actionTarget)
+      const actionElement = step.actionTarget
+        ? document.querySelector<HTMLElement>(step.actionTarget)
         : null;
       if (actionElement) {
         actionElement.click();
@@ -194,10 +197,10 @@ export function DemoMode() {
       }
 
       const params = new URLSearchParams(searchParams.toString());
-      params.set("demo", scenario.id);
+      params.set("demo", activeScenario.id);
       params.set("step", String(stepIndex + 1));
       const route =
-        currentStep.routePrefix === "/meetings/" ? "/meetings" : currentStep.routePrefix;
+        step.routePrefix === "/meetings/" ? "/meetings" : step.routePrefix;
       router.push(`${route}?${params.toString()}`);
       return;
     }
